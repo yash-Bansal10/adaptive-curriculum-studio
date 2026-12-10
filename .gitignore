@@ -1,0 +1,36 @@
+# Share only frontend/ and backend/ (plus .gitignore)
+/*
+!.gitignore
+!/frontend/
+!/backend/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local secrets & runtime storage
+.env
+.env.local
+backend/.env
+backend/storage/
+*.db
+*.sqlite3
+
+# Frontend
+node_modules/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/.env.local
+*.tsbuildinfo

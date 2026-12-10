@@ -1,0 +1,16 @@
+{
+  "mappings": [
+    {
+      "keywords": ["bfs", "breadth-first", "graph traversal"],
+      "file": "bfs_overview.mp4"
+    },
+    {
+      "keywords": ["paging", "virtual memory", "tlb"],
+      "file": "virtual_memory_overview.mp4"
+    },
+    {
+      "keywords": ["langgraph", "multi-agent", "agentic"],
+      "file": "agentic_ai_overview.mp4"
+    }
+  ]
+}
