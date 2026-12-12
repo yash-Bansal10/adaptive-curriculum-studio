@@ -114,3 +114,74 @@ async def test_syllabus_rejects_unauthenticated_and_empty_pdf(client: AsyncClien
     )
     assert blank_res.status_code == 422
     assert blank_res.json()["error"]["code"] == "PDF_EXTRACTION_EMPTY"
+
+
+async def test_rechunk_syllabus_updates_chunk_count_and_adds_contextual_headers(
+    client: AsyncClient,
+) -> None:
+    headers = await _register_and_get_headers(client, "rechunk@kiet.edu")
+    long_topic = (
+        "UNIT I NETWORK BASICS: TCP and UDP protocols handle reliable transport and framing. "
+        * 12
+    )
+    ingest = await client.post(
+        "/api/syllabus/ingest",
+        headers=headers,
+        json={"title": "Computer Networks", "topic_text": long_topic},
+    )
+    assert ingest.status_code == 201
+    syl_id = ingest.json()["id"]
+    initial_count = ingest.json()["chunk_count"]
+
+    bad_rechunk = await client.post(
+        f"/api/syllabus/{syl_id}/rechunk",
+        headers=headers,
+        json={"chunk_size": 300, "overlap": 350},
+    )
+    assert bad_rechunk.status_code == 422
+
+    rechunk = await client.post(
+        f"/api/syllabus/{syl_id}/rechunk",
+        headers=headers,
+        json={"chunk_size": 300, "overlap": 60},
+    )
+    assert rechunk.status_code == 200
+    rechunk_body = rechunk.json()
+    assert rechunk_body["id"] == syl_id
+    assert rechunk_body["chunk_count"] > initial_count
+
+    chunks_res = await client.get(
+        f"/api/syllabus/{syl_id}/chunks",
+        headers=headers,
+        params={"q": "TCP reliable transport", "top_k": 3, "strategy": "contextual_bm25"},
+    )
+    assert chunks_res.status_code == 200
+    hits = chunks_res.json()
+    assert len(hits) >= 1
+    assert hits[0]["text"].startswith("[Course: Computer Networks |")
+
+    # Querying course/unit metadata works under contextual_bm25 & hybrid, not raw_bm25
+    ctx_only = await client.get(
+        f"/api/syllabus/{syl_id}/chunks",
+        headers=headers,
+        params={"q": "Computer Networks", "top_k": 3, "strategy": "contextual_bm25"},
+    )
+    raw_only = await client.get(
+        f"/api/syllabus/{syl_id}/chunks",
+        headers=headers,
+        params={"q": "Computer Networks", "top_k": 3, "strategy": "raw_bm25"},
+    )
+    hybrid_res = await client.get(
+        f"/api/syllabus/{syl_id}/chunks",
+        headers=headers,
+        params={"q": "TCP reliable transport", "top_k": 3, "strategy": "hybrid"},
+    )
+    all_chunks = await client.get(
+        f"/api/syllabus/{syl_id}/chunks/all",
+        headers=headers,
+    )
+    assert ctx_only.status_code == 200 and len(ctx_only.json()) >= 1
+    assert raw_only.status_code == 200 and raw_only.json() == []
+    assert hybrid_res.status_code == 200 and len(hybrid_res.json()) >= 1
+    assert all_chunks.status_code == 200
+    assert len(all_chunks.json()) == rechunk_body["chunk_count"]

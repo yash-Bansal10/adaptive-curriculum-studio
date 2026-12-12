@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, BookOpen, FileUp, Loader2, X } from "lucide-react";
+import { AgenticFlowExplorer } from "@/components/agentic/AgenticFlowExplorer";
 import { BackendFlowExplorer } from "@/components/backend/BackendFlowExplorer";
 import { type SidebarSection, StudioSidebar } from "@/components/layout/StudioSidebar";
 import { TopBar } from "@/components/layout/TopBar";
@@ -26,7 +27,7 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export default function OnboardingPage() {
   const router = useRouter();
   const [authReady, setAuthReady] = useState(false);
-  const [sidebarSection, setSidebarSection] = useState<"setup" | "backend">("setup");
+  const [sidebarSection, setSidebarSection] = useState<"setup" | "backend" | "agentic">("setup");
   const [user, setUser] = useState<UserPublicDTO | null>(null);
   const [existingCurricula, setExistingCurricula] = useState<CurriculumDAGDTO[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -222,10 +223,12 @@ export default function OnboardingPage() {
 
   const currentStep = !questions ? 1 : generatingDag ? 3 : 2;
   const primaryCurriculumId = existingCurricula[0]?.id ?? null;
+  const activeSyllabusId = syllabus?.id ?? existingCurricula[0]?.syllabus_id ?? null;
+  const activeQueryTitle = syllabus?.title ?? existingCurricula[0]?.title ?? "";
 
   function handleSidebarSelect(section: SidebarSection) {
-    if (section === "backend") {
-      setSidebarSection("backend");
+    if (section === "backend" || section === "agentic") {
+      setSidebarSection(section);
       return;
     }
     if (section === "setup") {
@@ -251,6 +254,13 @@ export default function OnboardingPage() {
         {sidebarSection === "backend" ? (
           <main className="flex-1 min-w-0 flex flex-col">
             <BackendFlowExplorer />
+          </main>
+        ) : sidebarSection === "agentic" ? (
+          <main className="flex-1 min-w-0 flex flex-col">
+            <AgenticFlowExplorer
+              syllabusId={activeSyllabusId}
+              defaultQuery={activeQueryTitle}
+            />
           </main>
         ) : (
           <main className="flex-1 min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

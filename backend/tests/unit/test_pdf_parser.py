@@ -73,3 +73,17 @@ def test_chunk_text_creates_deterministic_overlapping_chunks() -> None:
     # Overlap guarantees trailing tokens of chunk 0 appear at start of chunk 1
     tail_words = chunks[0].text.split()[-3:]
     assert any(word in chunks[1].text for word in tail_words)
+
+
+def test_chunk_text_prepends_contextual_header_when_title_provided() -> None:
+    parser = PyPDFParser()
+    pages = [
+        ParsedPage(
+            page_or_section="Page 2",
+            text="Unit 2: Transport Layer\nTCP uses a three-way handshake and congestion window.",
+        )
+    ]
+    chunks = parser.chunk_text(pages, context_title="Computer Networks")
+    assert len(chunks) == 1
+    expected = "[Course: Computer Networks | Page 2 | Unit 2: Transport Layer] "
+    assert chunks[0].text.startswith(expected)

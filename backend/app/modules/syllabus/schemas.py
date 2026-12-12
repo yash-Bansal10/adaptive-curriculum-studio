@@ -11,6 +11,13 @@ class TopicIngestRequest(BaseModel):
     topic_text: str = Field(min_length=10, max_length=50000)
 
 
+class RechunkRequest(BaseModel):
+    """Parameters to re-chunk and re-index an existing syllabus with contextual headers."""
+
+    chunk_size: int = Field(default=600, ge=200, le=2000)
+    overlap: int = Field(default=100, ge=0, le=500)
+
+
 class SyllabusDTO(BaseModel):
     """Public syllabus summary returned after ingestion or listing."""
 

@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError, apiRequest } from "@/lib/api-client";
 import { clearAuthSession, setAuthSession } from "@/lib/auth-storage";
 import { getNodeStatusMeta, layoutDAGNodes } from "@/lib/dag-layout";
+import {
+  AGENTIC_EVAL_LAYERS,
+  AGENTIC_FLOW_EDGES,
+  AGENTIC_FLOW_NODES,
+  AGENT_PROMPT_SPECS,
+  MODEL_BENCHMARK_GAPS,
+} from "@/lib/agentic-flow-data";
 import { BACKEND_FLOW_EDGES, BACKEND_FLOW_NODES } from "@/lib/backend-architecture";
 import type { DAGNodeDTO } from "@/types/api";
 
@@ -125,5 +132,31 @@ describe("backend-architecture flow graph", () => {
       expect(node.files.length).toBeGreaterThan(0);
       expect(node.guardrails.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("agentic-flow-data pipeline graph", () => {
+  it("defines sequential RAG/prompt stages, valid edges, and agent prompt specs", () => {
+    const ids = new Set(AGENTIC_FLOW_NODES.map((n) => n.id));
+    expect(ids.size).toBe(AGENTIC_FLOW_NODES.length);
+    expect(AGENTIC_FLOW_NODES.map((n) => n.stepNumber)).toEqual(
+      AGENTIC_FLOW_NODES.map((_, idx) => idx + 1),
+    );
+    for (const edge of AGENTIC_FLOW_EDGES) {
+      expect(ids.has(edge.source)).toBe(true);
+      expect(ids.has(edge.target)).toBe(true);
+    }
+    expect(AGENT_PROMPT_SPECS.length).toBeGreaterThanOrEqual(6);
+    for (const spec of AGENT_PROMPT_SPECS) {
+      expect(spec.systemPrompt.length).toBeGreaterThan(20);
+      expect(spec.outputSchema.length).toBeGreaterThan(0);
+    }
+    const formulaIds = ["chunking", "vector_index", "bm25_rerank"];
+    for (const id of formulaIds) {
+      const stage = AGENTIC_FLOW_NODES.find((n) => n.id === id);
+      expect(stage?.formulas?.length ?? 0).toBeGreaterThanOrEqual(2);
+    }
+    expect(AGENTIC_EVAL_LAYERS.length).toBeGreaterThanOrEqual(5);
+    expect(MODEL_BENCHMARK_GAPS.length).toBeGreaterThanOrEqual(3);
   });
 });

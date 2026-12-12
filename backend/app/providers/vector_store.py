@@ -3,13 +3,76 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 import chromadb
 
 from app.providers.pdf_parser import TextChunk
 
+RetrievalStrategy = Literal["contextual_bm25", "raw_bm25", "hybrid"]
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+_CONTEXT_PREFIX_RE = re.compile(r"^\[Course:[^\]]+\]\s*")
+
+_QUERY_STOPWORDS = frozenset(
+    {
+        "a",
+        "about",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "can",
+        "could",
+        "define",
+        "describe",
+        "did",
+        "do",
+        "does",
+        "explain",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "how",
+        "i",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "me",
+        "of",
+        "on",
+        "or",
+        "should",
+        "tell",
+        "that",
+        "the",
+        "their",
+        "there",
+        "these",
+        "they",
+        "this",
+        "to",
+        "was",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+    }
+)
 
 
 @dataclass(slots=True)
@@ -28,7 +91,15 @@ class VectorStoreProtocol(Protocol):
 
     def index_chunks(self, syllabus_id: str, chunks: list[TextChunk]) -> list[str]: ...
 
-    def search(self, syllabus_id: str, query: str, top_k: int = 4) -> list[ChunkHit]: ...
+    def delete_syllabus_chunks(self, syllabus_id: str) -> None: ...
+
+    def search(
+        self,
+        syllabus_id: str,
+        query: str,
+        top_k: int = 4,
+        strategy: RetrievalStrategy = "contextual_bm25",
+    ) -> list[ChunkHit]: ...
 
 
 def _tokenize(text: str) -> list[str]:
@@ -49,6 +120,11 @@ def _hash_embed(text: str, dims: int = 64) -> list[float]:
         vec[bucket] += sign
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
     return [v / norm for v in vec]
+
+
+def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
+    """Dot product of L2-normalized vectors clamped to non-negative relevance."""
+    return max(0.0, sum(a * b for a, b in zip(vec_a, vec_b, strict=True)))
 
 
 class LocalBM25ChromaStore:
@@ -80,7 +156,16 @@ class LocalBM25ChromaStore:
         )
         return ids
 
-    def search(self, syllabus_id: str, query: str, top_k: int = 4) -> list[ChunkHit]:
+    def delete_syllabus_chunks(self, syllabus_id: str) -> None:
+        self._collection.delete(where={"syllabus_id": syllabus_id})
+
+    def search(
+        self,
+        syllabus_id: str,
+        query: str,
+        top_k: int = 4,
+        strategy: RetrievalStrategy = "contextual_bm25",
+    ) -> list[ChunkHit]:
         records = self._collection.get(
             where={"syllabus_id": syllabus_id},
             include=["documents", "metadatas"],
@@ -91,8 +176,16 @@ class LocalBM25ChromaStore:
         if not ids:
             return []
 
-        query_terms = _tokenize(query)
-        doc_tokens = [_tokenize(doc) for doc in docs]
+        query_terms = [t for t in _tokenize(query) if t not in _QUERY_STOPWORDS]
+        if not query_terms:
+            return []
+
+        corpus = (
+            [_CONTEXT_PREFIX_RE.sub("", doc) for doc in docs]
+            if strategy == "raw_bm25"
+            else docs
+        )
+        doc_tokens = [_tokenize(text) for text in corpus]
         n_docs = len(doc_tokens)
         avg_dl = sum(len(toks) for toks in doc_tokens) / max(n_docs, 1)
 
@@ -102,11 +195,9 @@ class LocalBM25ChromaStore:
 
         k1 = 1.5
         b = 0.75
-        scored: list[ChunkHit] = []
+        bm25_candidates: list[tuple[int, float]] = []
 
-        for idx, (chunk_id, doc, meta, toks) in enumerate(
-            zip(ids, docs, metas, doc_tokens, strict=True)
-        ):
+        for idx, toks in enumerate(doc_tokens):
             tf = Counter(toks)
             dl = len(toks)
             score = 0.0
@@ -118,16 +209,29 @@ class LocalBM25ChromaStore:
                 freq = tf[term]
                 denom = freq + k1 * (1.0 - b + b * (dl / max(avg_dl, 1.0)))
                 score += idf * ((freq * (k1 + 1.0)) / max(denom, 1e-9))
+            if score > 0.0:
+                bm25_candidates.append((idx, score))
 
-            # Preserve deterministic order fallback if query has zero lexical overlap
-            tie_score = score if score > 0.0 else 1e-6 / (idx + 1)
+        if not bm25_candidates:
+            return []
+
+        query_vec = _hash_embed(" ".join(query_terms)) if strategy == "hybrid" else None
+        max_bm25 = max(s for _, s in bm25_candidates) or 1.0
+        scored: list[ChunkHit] = []
+
+        for idx, bm25 in bm25_candidates:
+            final_score = bm25
+            if strategy == "hybrid" and query_vec is not None:
+                cos_sim = _cosine_similarity(query_vec, _hash_embed(docs[idx]))
+                final_score = 0.7 * (bm25 / max_bm25) + 0.3 * cos_sim
+
             scored.append(
                 ChunkHit(
-                    chunk_id=str(chunk_id),
+                    chunk_id=str(ids[idx]),
                     syllabus_id=syllabus_id,
-                    page_or_section=str((meta or {}).get("page_or_section", "Section")),
-                    text=doc,
-                    score=round(tie_score, 6),
+                    page_or_section=str((metas[idx] or {}).get("page_or_section", "Section")),
+                    text=docs[idx],
+                    score=round(final_score, 6),
                 )
             )
 

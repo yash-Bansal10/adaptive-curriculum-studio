@@ -10,10 +10,11 @@ import {
   GitBranch,
   type LucideIcon,
   Network,
+  Workflow,
 } from "lucide-react";
 import type { StreamStatus } from "@/hooks/use-studio-session";
 
-export type SidebarSection = "setup" | "graph" | "assignment" | "logs" | "backend";
+export type SidebarSection = "setup" | "graph" | "assignment" | "logs" | "backend" | "agentic";
 
 interface StudioSidebarProps {
   activeSection: SidebarSection;
@@ -66,6 +67,13 @@ export function StudioSidebar({
       group: "exam",
       disabled: false,
       icon: Network,
+    },
+    {
+      id: "agentic",
+      label: "Agentic Flow",
+      group: "exam",
+      disabled: false,
+      icon: Workflow,
     },
   ];
 

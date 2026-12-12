@@ -32,7 +32,11 @@ class PDFParserProtocol(Protocol):
     def extract_pages(self, pdf_bytes: bytes) -> list[ParsedPage]: ...
 
     def chunk_text(
-        self, pages: list[ParsedPage], chunk_size: int = 600, overlap: int = 100
+        self,
+        pages: list[ParsedPage],
+        chunk_size: int = 600,
+        overlap: int = 100,
+        context_title: str = "",
     ) -> list[TextChunk]: ...
 
 
@@ -70,11 +74,30 @@ class PyPDFParser:
             )
         return pages
 
+    @staticmethod
+    def _extract_heading_hint(raw_text: str) -> str:
+        """Extract a concise unit/chapter/section heading hint from a page when present."""
+        for line in raw_text.splitlines():
+            clean_line = re.sub(r"\s+", " ", line).strip(" -:\t")
+            if not clean_line or len(clean_line) > 75:
+                continue
+            if re.match(r"^(unit|chapter|module|section|lecture|part)\b", clean_line, re.I):
+                return clean_line
+        single = re.sub(r"\s+", " ", raw_text).strip()
+        match = re.match(
+            r"^((?:Unit|Chapter|Module|Section|Lecture|Part)\s+\d+"
+            r"[:.\-]?\s+[A-Za-z0-9 ,&/-]{3,50})",
+            single,
+            re.I,
+        )
+        return match.group(1).strip(" -:") if match else ""
+
     def chunk_text(
         self,
         pages: list[ParsedPage],
         chunk_size: int = 600,
         overlap: int = 100,
+        context_title: str = "",
     ) -> list[TextChunk]:
         if chunk_size <= overlap:
             raise ValueError("chunk_size must exceed overlap.")
@@ -83,9 +106,17 @@ class PyPDFParser:
         chunk_index = 0
 
         for page in pages:
+            heading = self._extract_heading_hint(page.text)
             text = self._clean_whitespace(page.text)
             if not text:
                 continue
+
+            prefix = ""
+            if context_title.strip():
+                parts = [f"Course: {context_title.strip()}", page.page_or_section]
+                if heading:
+                    parts.append(heading)
+                prefix = f"[{' | '.join(parts)}] "
 
             start = 0
             length = len(text)
@@ -102,7 +133,7 @@ class PyPDFParser:
                         TextChunk(
                             chunk_index=chunk_index,
                             page_or_section=page.page_or_section,
-                            text=segment,
+                            text=f"{prefix}{segment}",
                         )
                     )
                     chunk_index += 1

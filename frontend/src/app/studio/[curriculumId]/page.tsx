@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, ArrowRight, BookOpenCheck } from "lucide-react";
+import { AgenticFlowExplorer } from "@/components/agentic/AgenticFlowExplorer";
 import { BackendFlowExplorer } from "@/components/backend/BackendFlowExplorer";
 import { SkillTreeGraph } from "@/components/dag/SkillTreeGraph";
 import { type SidebarSection, StudioSidebar } from "@/components/layout/StudioSidebar";
@@ -26,7 +27,7 @@ import { TeacherExportBar } from "@/components/workspace/TeacherExportBar";
 import { TeacherMatrixTable } from "@/components/workspace/TeacherMatrixTable";
 import { useStudioSession } from "@/hooks/use-studio-session";
 
-type StudioTabSection = "graph" | "assignment" | "logs" | "backend";
+type StudioTabSection = "graph" | "assignment" | "logs" | "backend" | "agentic";
 
 export default function StudioPage({
   params,
@@ -66,7 +67,8 @@ export default function StudioPage({
       paramTab === "graph" ||
       paramTab === "assignment" ||
       paramTab === "logs" ||
-      paramTab === "backend"
+      paramTab === "backend" ||
+      paramTab === "agentic"
     ) {
       setSidebarSection(paramTab);
     }
@@ -157,6 +159,14 @@ export default function StudioPage({
             {sidebarSection === "backend" ? (
               <main className="flex-1 min-w-0 flex flex-col">
                 <BackendFlowExplorer />
+              </main>
+            ) : sidebarSection === "agentic" ? (
+              <main className="flex-1 min-w-0 flex flex-col">
+                <AgenticFlowExplorer
+                  syllabusId={detail?.dag.syllabus_id ?? null}
+                  defaultQuery={selectedNode?.title ?? detail?.dag.title ?? ""}
+                  metrics={metrics}
+                />
               </main>
             ) : loading ? (
               <main

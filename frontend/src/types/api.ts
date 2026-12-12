@@ -32,6 +32,14 @@ export interface SyllabusDTO {
   created_at: string;
 }
 
+export interface ChunkHitDTO {
+  chunk_id: string;
+  syllabus_id: string;
+  page_or_section: string;
+  text: string;
+  score: number;
+}
+
 export interface DiagnosticQuestionItem {
   id: string;
   question: string;
