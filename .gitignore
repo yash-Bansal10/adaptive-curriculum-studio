@@ -1,6 +1,7 @@
-# Share only frontend/ and backend/ (plus .gitignore)
+# Share only frontend/, backend/, README.md, and .gitignore
 /*
 !.gitignore
+!/README.md
 !/frontend/
 !/backend/
 
