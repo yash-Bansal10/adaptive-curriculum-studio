@@ -13,6 +13,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.curriculum.router import router as curriculum_router
 from app.modules.explainer.router import router as explainer_router
 from app.modules.learners.router import router as learners_router
+from app.modules.reminders.router import router as reminders_router
 from app.modules.syllabus.router import router as syllabus_router
 from app.modules.telemetry.router import router as telemetry_router
 from app.modules.telemetry.service import TelemetryBus
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(assignments_router)
     app.include_router(telemetry_router)
     app.include_router(explainer_router)
+    app.include_router(reminders_router)
     return app
 
 

@@ -84,6 +84,10 @@ class LearnerRepositoryProtocol(Protocol):
 
     async def get_learner(self, learner_id: str) -> LearnerDTO | None: ...
 
+    async def update_learner_profile(
+        self, learner_id: str, diagnostic_score: float, learning_pace: str
+    ) -> LearnerDTO | None: ...
+
     async def log_misconception(
         self,
         learner_id: str,
@@ -153,6 +157,8 @@ class AssignmentRepositoryProtocol(Protocol):
         feedback: str,
         sandbox_output: str = "",
     ) -> AttemptDTO: ...
+
+    async def list_attempts_for_curriculum(self, curriculum_id: str) -> list[AttemptDTO]: ...
 
 
 class TelemetryMetricRepositoryProtocol(Protocol):
@@ -226,6 +232,18 @@ class SQLiteLearnerRepository:
             misconceptions=misconceptions,
             created_at=model.created_at,
         )
+
+    async def update_learner_profile(
+        self, learner_id: str, diagnostic_score: float, learning_pace: str
+    ) -> LearnerDTO | None:
+        stmt = select(LearnerProfileModel).where(LearnerProfileModel.id == learner_id)
+        model = (await self._session.execute(stmt)).scalar_one_or_none()
+        if model is None:
+            return None
+        model.diagnostic_score = _clamp_score(diagnostic_score)
+        model.learning_pace = learning_pace.strip() or model.learning_pace
+        await self._session.commit()
+        return await self.get_learner(learner_id)
 
     async def log_misconception(
         self,
@@ -544,6 +562,29 @@ class SQLiteAssignmentRepository:
             sandbox_output=model.sandbox_output,
             created_at=model.created_at,
         )
+
+    async def list_attempts_for_curriculum(self, curriculum_id: str) -> list[AttemptDTO]:
+        stmt = (
+            select(AttemptModel)
+            .join(AssignmentModel, AttemptModel.assignment_id == AssignmentModel.id)
+            .where(AssignmentModel.curriculum_id == curriculum_id)
+            .order_by(AttemptModel.created_at.desc())
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [
+            AttemptDTO(
+                id=m.id,
+                assignment_id=m.assignment_id,
+                user_id=m.user_id,
+                submitted_answer=m.submitted_answer,
+                score=m.score,
+                passed=m.passed,
+                feedback=m.feedback,
+                sandbox_output=m.sandbox_output,
+                created_at=m.created_at,
+            )
+            for m in rows
+        ]
 
 
 class SQLiteTelemetryMetricRepository:

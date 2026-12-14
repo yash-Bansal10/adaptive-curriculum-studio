@@ -9,7 +9,7 @@ import { type SidebarSection, StudioSidebar } from "@/components/layout/StudioSi
 import { TopBar } from "@/components/layout/TopBar";
 import { GlassPane, RiseTitle, Segmented } from "@/components/ui/corbel-primitives";
 import { CourseIndexLedger } from "@/components/onboarding/CourseIndexLedger";
-import { DiagnosticPanel } from "@/components/onboarding/DiagnosticPanel";
+import { DiagnosticPanel, type DiagnosticSkipMode } from "@/components/onboarding/DiagnosticPanel";
 import { ApiRequestError, apiRequest } from "@/lib/api-client";
 import { getAccessToken, getStoredUser } from "@/lib/auth-storage";
 import { subscribeTelemetryStream } from "@/lib/sse-client";
@@ -166,6 +166,7 @@ export default function OnboardingPage() {
 
   async function handleGenerateCurriculum(
     answers: { question_id: string; question: string; answer: string }[],
+    diagnosticMode: DiagnosticSkipMode = "standard",
   ) {
     if (!syllabus || !sessionId) return;
     setError(null);
@@ -190,6 +191,7 @@ export default function OnboardingPage() {
           syllabus_id: syllabus.id,
           session_id: sessionId,
           diagnostic_answers: answers,
+          diagnostic_mode: diagnosticMode,
         }),
         signal: controller.signal,
       });

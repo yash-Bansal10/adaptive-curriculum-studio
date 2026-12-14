@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.modules.agents.state import DiagnosticQuestionItem
@@ -29,6 +31,9 @@ class GenerateCurriculumRequest(BaseModel):
     syllabus_id: str
     session_id: str | None = None
     diagnostic_answers: list[DiagnosticAnswerItem] = Field(min_length=1)
+    diagnostic_mode: Literal["standard", "skip_weak", "skip_intelligent", "skip_no_profile"] = (
+        "standard"
+    )
 
 
 class CurriculumDetailDTO(BaseModel):

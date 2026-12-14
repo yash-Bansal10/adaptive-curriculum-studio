@@ -194,3 +194,27 @@ export interface SessionMetricsDTO {
   provider_counts: Record<string, number>;
   events: TelemetryEventDTO[];
 }
+
+export interface WeeklyStudyBlockDTO {
+  day: "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | "Sunday";
+  focus_node_key: string;
+  focus_title: string;
+  priority: "remedial" | "active" | "review";
+  duration_minutes: number;
+  task_summary: string;
+  source_citation: string;
+}
+
+export interface WeeklyReminderResponseDTO {
+  curriculum_id: string;
+  session_id: string;
+  agent_name: string;
+  weekly_goal: string;
+  pace_note: string;
+  total_minutes: number;
+  student_situation: "weak" | "normal" | "baseline_fallback";
+  profile_mode: "calibrated" | "baseline_fallback";
+  completed_assignments: number;
+  schedule: WeeklyStudyBlockDTO[];
+  reminder_tip: string;
+}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiRequestError, apiRequest } from "@/lib/api-client";
+import { ApiRequestError, apiRequest, normalizeApiBaseUrl } from "@/lib/api-client";
 import { clearAuthSession, setAuthSession } from "@/lib/auth-storage";
 import { getNodeStatusMeta, layoutDAGNodes } from "@/lib/dag-layout";
 import {
@@ -61,6 +61,13 @@ describe("apiRequest and auth storage", () => {
       status: 409,
       message: "Account already exists.",
     } satisfies Partial<ApiRequestError>);
+  });
+
+  it("strips trailing slashes and whitespace from API base URL", () => {
+    expect(
+      normalizeApiBaseUrl("https://adaptive-curriculum-studio.onrender.com/// \n"),
+    ).toBe("https://adaptive-curriculum-studio.onrender.com");
+    expect(normalizeApiBaseUrl(undefined)).toBe("http://localhost:8000");
   });
 });
 

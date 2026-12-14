@@ -1,7 +1,11 @@
 import { getAccessToken } from "@/lib/auth-storage";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+export function normalizeApiBaseUrl(raw?: string): string {
+  const cleaned = (raw ?? "").trim().replace(/\/+$/, "");
+  return cleaned || "http://localhost:8000";
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL);
 
 export class ApiRequestError extends Error {
   constructor(

@@ -23,6 +23,7 @@ from app.modules.learners.repository import (
     SQLiteTelemetryMetricRepository,
 )
 from app.modules.learners.service import LearnerService
+from app.modules.reminders.service import StudyReminderService
 from app.modules.syllabus.repository import SQLiteLocalRAGSyllabusRepository
 from app.modules.syllabus.service import SyllabusService
 from app.modules.telemetry.service import TelemetryBus, TelemetryService
@@ -163,6 +164,23 @@ def get_explainer_service(
         learner_repo=SQLiteLearnerRepository(session),
         agent_runner=runner,
         videos_dir=settings.videos_path,
+    )
+
+
+def get_study_reminder_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    vector_store: Annotated[VectorStoreProtocol, Depends(get_vector_store)],
+    runner: Annotated[StructuredAgentRunner, Depends(get_agent_runner)],
+    telemetry: Annotated[TelemetryService, Depends(get_telemetry_service)],
+) -> StudyReminderService:
+    """Wire independent StudyReminderService with repositories, runner, and telemetry."""
+    return StudyReminderService(
+        syllabus_repo=SQLiteLocalRAGSyllabusRepository(session=session, vector_store=vector_store),
+        learner_repo=SQLiteLearnerRepository(session),
+        dag_repo=SQLiteCurriculumDAGRepository(session),
+        assignment_repo=SQLiteAssignmentRepository(session),
+        runner=runner,
+        telemetry=telemetry,
     )
 
 

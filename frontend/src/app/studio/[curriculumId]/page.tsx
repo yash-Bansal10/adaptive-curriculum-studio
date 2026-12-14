@@ -23,9 +23,11 @@ import {
 import { GlassBoxDrawer } from "@/components/telemetry/GlassBoxDrawer";
 import { AssignmentRunner } from "@/components/workspace/AssignmentRunner";
 import { NodeExplainerPanel } from "@/components/workspace/NodeExplainerPanel";
+import { StudyReminderPanel } from "@/components/workspace/StudyReminderPanel";
 import { TeacherExportBar } from "@/components/workspace/TeacherExportBar";
 import { TeacherMatrixTable } from "@/components/workspace/TeacherMatrixTable";
 import { useStudioSession } from "@/hooks/use-studio-session";
+import type { WeeklyReminderResponseDTO } from "@/types/api";
 
 type StudioTabSection = "graph" | "assignment" | "logs" | "backend" | "agentic";
 
@@ -60,6 +62,7 @@ export default function StudioPage({
 
   const [sidebarSection, setSidebarSection] = useState<StudioTabSection>("graph");
   const [studyMode, setStudyMode] = useState<"assignment" | "explainer">("assignment");
+  const [reminderPlan, setReminderPlan] = useState<WeeklyReminderResponseDTO | null>(null);
 
   useEffect(() => {
     const paramTab = new URLSearchParams(window.location.search).get("tab");
@@ -334,6 +337,18 @@ export default function StudioPage({
                     }}
                   />
                 )}
+
+                <StudyReminderPanel
+                  curriculumId={detail.dag.id}
+                  sessionId={detail.session_id}
+                  plan={reminderPlan}
+                  onPlanChange={setReminderPlan}
+                  onPracticeNode={(key) => {
+                    setSelectedNodeKey(key);
+                    setStudyMode("assignment");
+                    setSidebarSection("assignment");
+                  }}
+                />
               </main>
             ) : (
               <main className="flex-1 min-w-0 flex flex-col gap-4">

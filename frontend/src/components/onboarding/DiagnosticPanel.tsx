@@ -4,11 +4,20 @@ import { useState } from "react";
 import { ArrowRight, HelpCircle, Loader2, X } from "lucide-react";
 import type { DiagnosticQuestionItem, TelemetryEventDTO } from "@/types/api";
 
+export type DiagnosticSkipMode =
+  | "standard"
+  | "skip_weak"
+  | "skip_intelligent"
+  | "skip_no_profile";
+
 interface DiagnosticPanelProps {
   questions: DiagnosticQuestionItem[];
   submitting: boolean;
   liveEvents: TelemetryEventDTO[];
-  onSubmit: (answers: { question_id: string; question: string; answer: string }[]) => void;
+  onSubmit: (
+    answers: { question_id: string; question: string; answer: string }[],
+    mode?: DiagnosticSkipMode,
+  ) => void;
   onCancel?: () => void;
 }
 
@@ -29,16 +38,41 @@ export function DiagnosticPanel({
         question: q.question,
         answer: (answers[q.id] ?? "").trim() || "I am not familiar with this concept yet.",
       })),
+      "standard",
     );
   }
 
-  function handleSkipBaseline() {
+  function handleSkipWeak() {
     onSubmit(
       questions.map((q) => ({
         question_id: q.id,
         question: q.question,
-        answer: "Skip diagnostic: start from foundational baseline.",
+        answer: "Skip diagnostic: treat as weak learner starting from foundational baseline.",
       })),
+      "skip_weak",
+    );
+  }
+
+  function handleSkipIntelligent() {
+    onSubmit(
+      questions.map((q) => ({
+        question_id: q.id,
+        question: q.question,
+        answer:
+          "Skip diagnostic: treat as intelligent learner who already understands core concepts.",
+      })),
+      "skip_intelligent",
+    );
+  }
+
+  function handleSkipNoProfile() {
+    onSubmit(
+      questions.map((q) => ({
+        question_id: q.id,
+        question: q.question,
+        answer: "Skip diagnostic without passing student profile data.",
+      })),
+      "skip_no_profile",
     );
   }
 
@@ -52,14 +86,32 @@ export function DiagnosticPanel({
             submit as &ldquo;Not familiar yet&rdquo; to schedule foundational lessons first.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={handleSkipBaseline}
-          className="cb-btn h-8 px-3 text-xs"
-        >
-          Skip diagnostic (start at baseline)
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleSkipWeak}
+            className="cb-btn h-8 px-3 text-xs"
+          >
+            Skip as Weak (Foundational)
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleSkipIntelligent}
+            className="cb-btn cb-btn-ink h-8 px-3 text-xs"
+          >
+            Skip as Intelligent (Accelerated)
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleSkipNoProfile}
+            className="cb-btn h-8 px-3 text-xs border border-[var(--cb-down)]/40 text-[var(--cb-down)]"
+          >
+            Skip (No Profile · Failure Demo)
+          </button>
+        </div>
       </div>
 
       <div className="space-y-3">

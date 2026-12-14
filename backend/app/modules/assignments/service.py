@@ -236,6 +236,14 @@ class AssignmentService:
                 mastery_score=score,
             )
 
+        await self._sync_profiler_after_attempt(
+            dag_id=dag.id,
+            learner_id=dag.learner_id,
+            session_id=session_id,
+            latest_score=score,
+            action=action,
+        )
+
         return EvaluationResponseDTO(
             attempt=attempt,
             evaluation=EvaluationSummaryDTO(
@@ -248,6 +256,43 @@ class AssignmentService:
             injected_remedial_node=injected_node,
             remedial_assignment=remedial_asg,
             diagnosed_misconception=misconception,
+        )
+
+    async def _sync_profiler_after_attempt(
+        self,
+        *,
+        dag_id: str,
+        learner_id: str,
+        session_id: str,
+        latest_score: float,
+        action: str,
+    ) -> None:
+        """Update LearnerProfilerAgent state from evaluated assignment attempts."""
+        attempts = await self._assignment_repo.list_attempts_for_curriculum(dag_id)
+        avg_score = (
+            sum(a.score for a in attempts) / len(attempts) if attempts else latest_score
+        )
+        if avg_score < 0.50 or action == "inject_remedial":
+            pace = "intensive"
+        elif avg_score >= 0.85:
+            pace = "accelerated"
+        else:
+            pace = "moderate"
+
+        await self._learner_repo.update_learner_profile(
+            learner_id=learner_id,
+            diagnostic_score=avg_score,
+            learning_pace=pace,
+        )
+        await self._telemetry.emit(
+            session_id=session_id,
+            agent_name="LearnerProfilerAgent",
+            event_type="profile_updated_from_assignment",
+            details={
+                "diagnostic_score": round(avg_score, 3),
+                "learning_pace": pace,
+                "attempts_count": len(attempts) or 1,
+            },
         )
 
     async def _unlock_ready_dependents(self, dag: CurriculumDAGDTO) -> CurriculumDAGDTO:

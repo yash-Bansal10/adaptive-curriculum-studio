@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import re
 from typing import Any
 
 from app.core.config import Settings
@@ -11,6 +12,28 @@ from app.providers.llm.gemini_adapter import GeminiAdapter
 from app.providers.llm.groq_adapter import GroqAdapter
 
 logger = logging.getLogger(__name__)
+
+_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"AIza[A-Za-z0-9_\-]+"), "[REDACTED]"),
+    (re.compile(r"(?:gsk|sk|hf)_[A-Za-z0-9_\-]+"), "[REDACTED]"),
+    (re.compile(r"sk-[A-Za-z0-9_\-]+"), "[REDACTED]"),
+    (re.compile(r"Bearer\s+[A-Za-z0-9._\-]+", re.IGNORECASE), "Bearer [REDACTED]"),
+    (
+        re.compile(
+            r"(api[_-]?key|secret|token|password)\s*([=:])\s*['\"]?[^\s'\",}]+['\"]?",
+            re.IGNORECASE,
+        ),
+        r"\1\2[REDACTED]",
+    ),
+)
+
+
+def _redact_secrets(text: str) -> str:
+    """Mask common API keys, bearer tokens, and secret assignments in error strings."""
+    sanitized = text
+    for pattern, replacement in _SECRET_PATTERNS:
+        sanitized = pattern.sub(replacement, sanitized)
+    return sanitized
 
 
 def _strip_markdown_fences(raw: str) -> str:
@@ -122,8 +145,9 @@ class FailoverCachedLLMRouter:
                     latency_ms=res.latency_ms,
                 )
             except Exception as exc:
-                logger.warning("LLM provider '%s' failed: %s", name, exc)
-                errors.append(f"{name}: {exc}")
+                safe_err = _redact_secrets(str(exc))
+                logger.warning("LLM provider '%s' failed: %s", name, safe_err)
+                errors.append(f"{name}: {safe_err}")
 
         raise ExternalServiceError(
             "All configured LLM providers failed.",

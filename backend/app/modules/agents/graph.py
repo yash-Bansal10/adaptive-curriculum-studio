@@ -9,6 +9,7 @@ from app.modules.agents.prompts import (
     build_curriculum_critic_prompts,
     build_evaluator_prompts,
     build_profiler_prompts,
+    build_study_reminder_prompts,
 )
 from app.modules.agents.runner import StructuredAgentRunner
 from app.modules.agents.state import (
@@ -20,6 +21,8 @@ from app.modules.agents.state import (
     EvaluationGraphState,
     GeneratedAssignmentOutput,
     ProfileAssessmentOutput,
+    StudyReminderGraphState,
+    WeeklyStudyReminderOutput,
 )
 from app.modules.telemetry.service import TelemetryService
 
@@ -332,4 +335,105 @@ def build_evaluation_graph(
     builder.add_edge("remedial", END)
     builder.add_edge("unlock", END)
     builder.add_edge("continue", END)
+    return builder.compile()
+
+
+_SITUATION_DURATION_BOUNDS: dict[str, tuple[int, int]] = {
+    "weak": (60, 120),
+    "normal": (30, 55),
+    "baseline_fallback": (45, 60),
+}
+
+
+def _ground_reminder_plan(
+    raw_plan: dict[str, Any],
+    dag_nodes: list[dict[str, Any]],
+    days_per_week: int,
+    student_situation: str = "normal",
+) -> dict[str, Any]:
+    """Clamp schedule length/durations by student situation and anchor to real DAG nodes."""
+    node_map = {str(n["node_key"]): n for n in dag_nodes}
+    fallback_node = next(
+        (n for n in dag_nodes if n.get("status") in ("remedial", "active")),
+        dag_nodes[0],
+    )
+    min_mins, max_mins = _SITUATION_DURATION_BOUNDS.get(student_situation, (30, 60))
+    grounded_items: list[dict[str, Any]] = []
+    for item in list(raw_plan.get("schedule", []))[:days_per_week]:
+        matched = node_map.get(str(item.get("focus_node_key", "")), fallback_node)
+        citation = str(item.get("source_citation") or "").strip()
+        if not citation:
+            citation = str(matched.get("source_citation") or "Uploaded Syllabus")
+        raw_mins = int(item["duration_minutes"])
+        clamped_mins = max(min_mins, min(max_mins, raw_mins))
+        priority = (
+            "remedial"
+            if matched.get("status") == "remedial" and student_situation == "weak"
+            else item["priority"]
+        )
+        grounded_items.append(
+            {
+                "day": item["day"],
+                "focus_node_key": str(matched["node_key"]),
+                "focus_title": str(matched["title"]),
+                "priority": priority,
+                "duration_minutes": clamped_mins,
+                "task_summary": str(item["task_summary"]).strip(),
+                "source_citation": citation,
+            }
+        )
+    return {
+        "weekly_goal": str(raw_plan["weekly_goal"]).strip(),
+        "pace_note": str(raw_plan["pace_note"]).strip(),
+        "schedule": grounded_items,
+        "reminder_tip": str(raw_plan["reminder_tip"]).strip(),
+    }
+
+
+def build_study_reminder_graph(
+    runner: StructuredAgentRunner, telemetry: TelemetryService
+) -> Any:
+    """Build independent LangGraph workflow for StudyReminderAgent."""
+
+    async def reminder_node(state: StudyReminderGraphState) -> dict[str, Any]:
+        situation = str(state.get("student_situation") or "normal")
+        sys_p, usr_p = build_study_reminder_prompts(
+            curriculum_title=state["curriculum_title"],
+            hours_per_week=float(state["hours_per_week"]),
+            days_per_week=int(state["days_per_week"]),
+            learner_profile=state.get("learner_profile", {}),
+            dag_nodes=state.get("dag_nodes", []),
+            open_misconceptions=state.get("open_misconceptions", []),
+            grounded_context=state["grounded_context"],
+            student_situation=situation,
+        )
+        out = await runner.run_structured(
+            session_id=state["session_id"],
+            agent_name="StudyReminderAgent",
+            system_prompt=sys_p,
+            user_prompt=usr_p,
+            output_schema=WeeklyStudyReminderOutput,
+        )
+        grounded = _ground_reminder_plan(
+            raw_plan=out.model_dump(),
+            dag_nodes=state["dag_nodes"],
+            days_per_week=int(state["days_per_week"]),
+            student_situation=situation,
+        )
+        await telemetry.emit(
+            session_id=state["session_id"],
+            agent_name="StudyReminderAgent",
+            event_type="study_reminder_generated",
+            details={
+                "student_situation": situation,
+                "days_scheduled": len(grounded["schedule"]),
+                "hours_per_week": state["hours_per_week"],
+            },
+        )
+        return {"reminder_plan": grounded}
+
+    builder = StateGraph(StudyReminderGraphState)
+    builder.add_node("reminder", reminder_node)
+    builder.add_edge(START, "reminder")
+    builder.add_edge("reminder", END)
     return builder.compile()

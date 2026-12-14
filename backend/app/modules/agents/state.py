@@ -67,6 +67,31 @@ class EvaluationDecisionOutput(BaseModel):
     remedial_rubric: list[str] = Field(default_factory=list)
 
 
+class WeeklyStudyBlock(BaseModel):
+    day: Literal[
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ]
+    focus_node_key: str = Field(min_length=1, max_length=64)
+    focus_title: str = Field(min_length=2, max_length=255)
+    priority: Literal["remedial", "active", "review"]
+    duration_minutes: int = Field(ge=15, le=360)
+    task_summary: str = Field(min_length=5, max_length=500)
+    source_citation: str = ""
+
+
+class WeeklyStudyReminderOutput(BaseModel):
+    weekly_goal: str = Field(min_length=5, max_length=400)
+    pace_note: str = Field(min_length=3, max_length=400)
+    schedule: list[WeeklyStudyBlock] = Field(min_length=1, max_length=7)
+    reminder_tip: str = Field(min_length=3, max_length=300)
+
+
 class CurriculumGraphState(TypedDict, total=False):
     session_id: str
     syllabus_title: str
@@ -111,3 +136,16 @@ class EvaluationGraphState(TypedDict, total=False):
     action: Literal["inject_remedial", "unlock_next", "continue"]
     remedial_node: dict[str, Any] | None
     remedial_assignment: dict[str, Any] | None
+
+
+class StudyReminderGraphState(TypedDict, total=False):
+    session_id: str
+    curriculum_title: str
+    student_situation: Literal["weak", "normal", "baseline_fallback"]
+    hours_per_week: float
+    days_per_week: int
+    learner_profile: dict[str, Any]
+    dag_nodes: list[dict[str, Any]]
+    open_misconceptions: list[str]
+    grounded_context: str
+    reminder_plan: dict[str, Any]

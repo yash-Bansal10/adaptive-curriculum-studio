@@ -103,11 +103,23 @@ class CurriculumService:
         )
 
         profile = final_state["profile"]
+        diag_score = float(profile["diagnostic_score"])
+        pace = str(profile["learning_pace"])
+        if payload.diagnostic_mode == "skip_intelligent":
+            diag_score = max(diag_score, 0.90)
+            pace = "accelerated"
+        elif payload.diagnostic_mode == "skip_weak":
+            diag_score = min(diag_score, 0.30)
+            pace = "intensive"
+        elif payload.diagnostic_mode == "skip_no_profile":
+            diag_score = 0.0
+            pace = ""
+
         learner = await self._learner_repo.create_learner(
             user_id=user.id,
             syllabus_id=syllabus.id,
-            diagnostic_score=float(profile["diagnostic_score"]),
-            learning_pace=str(profile["learning_pace"]),
+            diagnostic_score=diag_score,
+            learning_pace=pace,
         )
 
         draft = final_state["draft"]
